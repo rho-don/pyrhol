@@ -1,5 +1,5 @@
-"""Top-level package for decaf2many."""
+"""JAQ -> PYQ: emit the typed Python langspec from the Java subset."""
 
-__author__ = """Arun Sharma"""
-__email__ = "arun@sharma-home.net"
-__version__ = "0.1.0"
+from .transpiler import Transpiler
+
+__all__ = ["Transpiler"]

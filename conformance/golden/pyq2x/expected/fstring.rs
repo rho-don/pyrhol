@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub fn main() -> Result<()> {
     let a: i32 = 10;

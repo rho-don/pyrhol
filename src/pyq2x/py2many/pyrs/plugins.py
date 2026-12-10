@@ -253,7 +253,7 @@ FUNC_DISPATCH_TABLE: Dict[FuncType, Tuple[Callable, bool]] = {
     "f.read": (RustTranspilerPlugins.visit_read, True),
     "f.write": (RustTranspilerPlugins.visit_write, True),
     "f.close": (lambda self, node, vargs: "drop(f)", False),
-    "Error": (lambda self, node, vargs: f"anyhow::bail!({vargs[0]})", False),
+    "Error": (lambda self, node, vargs: f"Err({vargs[0]})", False),
     open: (RustTranspilerPlugins.visit_open, True),
     NamedTemporaryFile: (RustTranspilerPlugins.visit_named_temp_file, True),
     io.TextIOWrapper.read: (RustTranspilerPlugins.visit_textio_read, True),

@@ -31,12 +31,11 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub fn main_func() {
-    let mut ands: Vec<bool> = vec![];
-    let mut ors: Vec<bool> = vec![];
-    let mut xors: Vec<bool> = vec![];
+    let mut ands: Vec<bool> = Vec::<_>::new();
+    let mut ors: Vec<bool> = Vec::<_>::new();
+    let mut xors: Vec<bool> = Vec::<_>::new();
     for a in vec![false, true] {
         for b in vec![false, true] {
             ands.push((a & b));

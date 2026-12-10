@@ -1,49 +1,46 @@
-"""Console script for decaf2many."""
+"""Console script for the JAQ -> PYQ emitter."""
+
 import argparse
 import logging
 import sys
+from pathlib import Path
 
 from antlr4 import CommonTokenStream, FileStream, StdinStream
 from antlr4.tree.Trees import Trees
-from pathlib import Path
 
-from .decaf2many import Transpiler
+from pyq_common import __version__
+
 from .lang.JavaLexer import JavaLexer
 from .lang.JavaParser import JavaParser
+from .packages import parse_stream, write_all
+from .transpiler import Transpiler
 
-logger = logging.getLogger("decaf2many")
+logger = logging.getLogger("jaq2pyq")
 
 
-def run_one(args, file_name) -> int:
-    file_stream = StdinStream() if file_name == "-" else FileStream(file_name)
-    lexer = JavaLexer(file_stream)
-    stream = CommonTokenStream(lexer)
-    parser = JavaParser(stream)
-    tree = parser.compilationUnit()
-    if args.dump:
-        print(Trees.toStringTree(tree, None, parser))
-        return 0
-    tx = Transpiler()
-    out = tx.visit(tree)
-    if file_name != "-":
-        file_path = Path(file_name)
-        if args.outdir:
-            out_dir = Path(args.outdir)
-            out_dir.mkdir(parents=True, exist_ok=True)
-        else:
-            out_dir = Path(".")
-        out_path = out_dir / Path(file_path.stem + ".py")
-        with open(out_path, "w") as f:
-            f.write(out)
-        logger.info(f"wrote output to: {out_path}")
-    else:
-        sys.stdout.write(out)
+def _dump(file_name: str) -> int:
+    stream = StdinStream() if file_name == "-" else FileStream(file_name)
+    lexer = JavaLexer(stream)
+    parser = JavaParser(CommonTokenStream(lexer))
+    print(Trees.toStringTree(parser.compilationUnit(), None, parser))
+    return 0
+
+
+def _emit_stdin() -> int:
+    tree = parse_stream(StdinStream())
+    sys.stdout.write(Transpiler().visit(tree))
     return 0
 
 
 def main(args=None):
-    """Console script for decaf2many."""
+    """Console script for the JAQ -> PYQ emitter."""
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"jaq2pyq {__version__}",
+        help="show the workspace version and exit",
+    )
     parser.add_argument(
         "--dump",
         default=False,
@@ -66,9 +63,27 @@ def main(args=None):
         logging.error(f"Invalid log level: {args.log_level}")
         sys.exit(1)
 
-    rv = 0
-    if len(rest) == 0:
+    if not rest:
         rest = ["-"]
-    for infile in rest:
-        rv |= run_one(args, infile)
-    return rv
+
+    try:
+        if args.dump:
+            return max(_dump(name) for name in rest)
+
+        rv = 0
+        if "-" in rest:
+            rv |= _emit_stdin()
+        files = [Path(name) for name in rest if name != "-"]
+        if files:
+            # One batch per run: Java package references are implicit, so the
+            # imports of a file depend on the other files being transpiled.
+            for path in write_all(files, Path(args.outdir or ".")):
+                logger.info(f"wrote output to: {path}")
+        return rv
+    except ValueError as exc:
+        logger.error(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

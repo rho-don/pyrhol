@@ -12,6 +12,7 @@ if CI in ["1", "true"]:  # pragma: no cover
     from .pyd import settings as dlang_settings
     from .pydart import settings as dart_settings
     from .pygo import settings as go_settings
+    from .pyjaq import settings as jaq_settings
     from .pyjl import settings as julia_settings
     from .pykt import settings as kotlin_settings
     from .pylean import settings as lean_settings
@@ -27,6 +28,7 @@ else:
         from .pyd import settings as dlang_settings
         from .pydart import settings as dart_settings
         from .pygo import settings as go_settings
+        from .pyjaq import settings as jaq_settings
         from .pyjl import settings as julia_settings
         from .pykt import settings as kotlin_settings
         from .pylean import settings as lean_settings
@@ -41,6 +43,7 @@ else:
         from pyd import settings as dlang_settings
         from pydart import settings as dart_settings
         from pygo import settings as go_settings
+        from pyjaq import settings as jaq_settings
         from pyjl import settings as julia_settings
         from pykt import settings as kotlin_settings
         from pylean import settings as lean_settings
@@ -79,6 +82,7 @@ ALL_SETTINGS = {
     "dlang": dlang_settings,
     "dart": dart_settings,
     "go": go_settings,
+    "jaq": jaq_settings,
     "vlang": vlang_settings,
     "smt": smt_settings,
     "zig": zig_settings,

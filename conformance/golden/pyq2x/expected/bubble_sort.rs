@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub fn bubble_sort(seq: &mut Vec<i32>) -> Vec<i32> {
     let L = seq.len() as i32;

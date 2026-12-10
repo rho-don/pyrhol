@@ -1,0 +1,67 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "pyq: generate all targets",
+      "type": "shell",
+      "command": "${workspaceFolder}/script/java2x examples --out out --lang rust --lang assemblyscript --lang typescript-jree",
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "pyq: generate PYQ only",
+      "type": "shell",
+      "command": "${workspaceFolder}/script/java2x examples --out out --python-only",
+      "problemMatcher": []
+    },
+    {
+      "label": "pyq: run tests",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python -m pytest -q tests",
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "pyq: full check",
+      "type": "shell",
+      "command": "make check",
+      "problemMatcher": []
+    },
+    {
+      "label": "pyq: verify generated targets",
+      "type": "shell",
+      "command": "${workspaceFolder}/script/java2x examples --out out --lang rust --lang assemblyscript --lang typescript-jree --verify",
+      "problemMatcher": []
+    },
+    {
+      "label": "java: compile examples with JDK 11",
+      "type": "shell",
+      "command": "mkdir -p build/java && /home/apps/jdk11/bin/javac --release 8 -d build/java examples/*.java",
+      "problemMatcher": []
+    },
+    {
+      "label": "ts: type-check JREE output",
+      "type": "shell",
+      "command": "${workspaceFolder}/script/java2x examples --out out --lang typescript-jree && ${workspaceFolder}/node_modules/.bin/tsc -p out/typescript-jree/tsconfig.json",
+      "problemMatcher": "$tsc"
+    },
+    {
+      "label": "as: compile AssemblyScript output",
+      "type": "shell",
+      "command": "${workspaceFolder}/script/java2x examples --out out --lang assemblyscript --verify",
+      "problemMatcher": []
+    },
+    {
+      "label": "rust: build generated HelloWorld debug harness",
+      "type": "shell",
+      "command": "${workspaceFolder}/script/java2x examples --out out --lang rust >/dev/null && cp out/rust/HelloWorld.rs /tmp/pyq-rust-helloworld.rs && printf '\\nfn main() { HelloWorld::main(&vec![\"\"]); }\\n' >> /tmp/pyq-rust-helloworld.rs && rustc --edition 2021 -g /tmp/pyq-rust-helloworld.rs -o /tmp/pyq-rust-helloworld",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -32,7 +32,6 @@
 extern crate anyhow;
 use anyhow::Result;
 use std::cmp;
-use std::collections;
 
 pub fn comb_sort(seq: &mut Vec<i32>) -> Vec<i32> {
     let mut gap = seq.len() as i32;

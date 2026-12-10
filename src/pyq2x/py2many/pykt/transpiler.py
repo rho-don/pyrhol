@@ -495,11 +495,40 @@ class KotlinTranspiler(CLikeTranspiler):
 
             return f"{kw} {target} = {value}"
 
+    def _exception_message(self, node) -> str:
+        exc = node.exc
+        if exc is None:
+            return '"exception"'
+        if (
+            isinstance(exc, ast.Call)
+            and isinstance(exc.func, ast.Name)
+            and exc.func.id in {"Exception", "RuntimeException"}
+        ):
+            if exc.args:
+                return self.visit(exc.args[0])
+            return '"exception"'
+        return self.visit(exc)
+
     def visit_Raise(self, node) -> str:
-        if node.exc is not None:
-            exc = self.visit(node.exc)
-            return f"throw Exception({exc})"
-        return "throw Exception()"
+        return f"throw Exception({self._exception_message(node)})"
+
+    def visit_ExceptHandler(self, node) -> str:
+        name = getattr(node, "name", None) or "e"
+        body = "\n".join([self.visit(child) for child in node.body])
+        return f"catch ({name}: Exception) {{\n{body}\n}}"
+
+    def visit_Try(self, node, finallybody=None) -> str:
+        buf = ["try {"]
+        buf += [self.visit(n) for n in node.body]
+        buf.append("}")
+        for handler in node.handlers:
+            buf.append(self.visit(handler))
+        finalbody = node.finalbody or finallybody or []
+        if finalbody:
+            buf.append("finally {")
+            buf += [self.visit(n) for n in finalbody]
+            buf.append("}")
+        return "\n".join(buf)
 
     def visit_Print(self, node) -> str:
         vargs_str = " ".join([f"${arg}" for arg in node.values])

@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub fn bisect_right(data: &Vec<i32>, item: i32) -> i32 {
     let mut low: i32 = 0;

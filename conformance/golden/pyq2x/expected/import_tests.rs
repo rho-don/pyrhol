@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub fn test() -> i32 {
     let a: Vec<i32> = vec![1, 2, 3];

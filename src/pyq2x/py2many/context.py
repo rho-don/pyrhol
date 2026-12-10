@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import spy_ast.ast as ast
 
 from .scope import ScopeMixin
@@ -62,7 +64,15 @@ class VariableTransformer(ast.NodeTransformer, ScopeMixin):
         if len(trees) == 1:
             self._trees = {}
         else:
-            self._trees = {t.__file__.stem: t for t in trees}
+            # Index by both the bare stem (flat sibling modules) and the
+            # dotted path (PYQ packages: com/acme/util/Helper.py ->
+            # com.acme.util.Helper), so `from ... import` can resolve
+            # definitions that live in another module.
+            self._trees = {}
+            for tree in trees:
+                path = Path(tree.__file__)
+                self._trees[path.stem] = tree
+                self._trees[".".join(path.with_suffix("").parts)] = tree
 
     def visit_FunctionDef(self, node):
         node.vars = []

@@ -16,6 +16,7 @@ from .exceptions import AstErrorBase
 from .inference import infer_types, infer_types_typpete
 from .language import LanguageSettings
 from .mutability_transformer import detect_mutable_vars
+from .name_policy import NamePolicyRewriter
 from .nesting_transformer import detect_nesting_levels
 from .process_helpers import find_executable
 from .raises_transformer import detect_raises
@@ -158,6 +159,13 @@ def _transpile_one(
         tree = rewriter.visit(tree)
     # Rerun core transformers
     tree, infer_meta = core_transformers(tree, trees, args)
+    # Apply the shared reserved-word policy once, after scopes are available
+    # (references need scope lookup so builtins such as ``range`` keep working).
+    tree = NamePolicyRewriter(
+        getattr(transpiler, "NAME", ""),
+        getattr(transpiler, "_keywords", ()),
+    ).visit(tree)
+    add_scope_context(tree)
     out = []
     code = transpiler.visit(tree) + "\n"
     headers = transpiler.headers(infer_meta)
@@ -411,6 +419,9 @@ def _process_dir(
     settings, source, outdir, project, env=None, _suppress_exceptions=Exception
 ):
     print(f"Transpiling whole directory to {outdir}:")
+    # Backends that model packages (Go) need the tree root to tell a packaged
+    # module from a flat one; other backends ignore the attribute.
+    settings.transpiler.package_root = source
 
     if settings.create_project is not None and project:
         cmd = settings.create_project + [f"{outdir}"]
@@ -425,7 +436,9 @@ def _process_dir(
     successful = []
     failures = []
     input_paths = []
-    for path in source.rglob("*.py"):
+    # rglob yields filesystem-dependent order; sort so batch output order is
+    # reproducible across machines.
+    for path in sorted(source.rglob("*.py")):
         if path.suffix != ".py":
             continue
         if path.parent.name == "__pycache__":

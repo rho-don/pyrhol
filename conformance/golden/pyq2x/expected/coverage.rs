@@ -32,7 +32,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 use std::collections::HashMap;
 
 pub fn inline_pass() {
@@ -45,7 +44,7 @@ pub fn inline_ellipsis() {
 
 pub fn indexing() -> i32 {
     let mut sum: i32 = 0;
-    let mut a: Vec<i32> = vec![];
+    let mut a: Vec<i32> = Vec::<_>::new();
     for i in (0..10) {
         a.push(i);
         sum += a[i as usize];

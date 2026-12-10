@@ -1,0 +1,72 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "python.terminal.activateEnvironment": true,
+  "python.languageServer": "Jedi",
+  "python.autoComplete.extraPaths": ["src", "src/pyq2x"],
+  "python.analysis.extraPaths": ["src", "src/pyq2x"],
+  "python.analysis.exclude": [
+    "out",
+    "dist",
+    "build",
+    "node_modules",
+    ".venv"
+  ],
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["tests"],
+  "black-formatter.importStrategy": "fromEnvironment",
+  "flake8.importStrategy": "fromEnvironment",
+
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-11",
+      "path": "/home/apps/jdk11",
+      "default": true
+    },
+    {
+      "name": "JavaSE-25",
+      "path": "/usr/lib/jvm/java-25-openjdk-amd64"
+    }
+  ],
+  "java.jdt.ls.java.home": "/usr/lib/jvm/java-25-openjdk-amd64",
+  "java.project.sourcePaths": ["examples"],
+  "java.project.outputPath": "build/java",
+  "java.import.maven.enabled": false,
+  "java.import.gradle.enabled": false,
+
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+
+  "files.associations": {
+    "*.jaq": "java"
+  },
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/*.egg-info": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.venv": true,
+    "out": true,
+    "dist": true,
+    "build": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/.venv/**": true,
+    "out/**": true,
+    "dist/**": true,
+    "build/**": true
+  },
+
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.black-formatter"
+  },
+  "[java]": {
+    "editor.defaultFormatter": "redhat.java"
+  },
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer"
+  }
+}

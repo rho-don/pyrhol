@@ -109,7 +109,9 @@ class SmtTranspiler(CLikeTranspiler):
         return ""
 
     def visit_arg(self, node):
-        id = get_id(node)
+        # ``visit_Name`` spells SMT symbols with dashes; keep parameter
+        # declarations in the same spelling so references resolve.
+        id = get_id(node).replace("_", "-")
         typename = "T"
         if node.annotation:
             typename = self._typename_from_annotation(node)

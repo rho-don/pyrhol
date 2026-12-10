@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub struct BankAccount {
     pub balance: i32,
@@ -56,7 +55,7 @@ pub fn sqrt_of_9() -> bool {
 }
 
 pub fn merge(left: &Vec<i32>, right: &Vec<i32>) -> Vec<i32> {
-    let mut result: Vec<i32> = vec![];
+    let mut result: Vec<i32> = Vec::<_>::new();
     let mut i: i32 = 0;
     let mut j: i32 = 0;
     while i < left.len() as i32 && j < right.len() as i32 {
@@ -80,7 +79,7 @@ pub fn merge(left: &Vec<i32>, right: &Vec<i32>) -> Vec<i32> {
 }
 
 pub fn take(xs: &Vec<i32>, n: i32) -> Vec<i32> {
-    let mut out: Vec<i32> = vec![];
+    let mut out: Vec<i32> = Vec::<_>::new();
     let mut i: i32 = 0;
     while i < n {
         out.push(xs[i as usize]);
@@ -90,7 +89,7 @@ pub fn take(xs: &Vec<i32>, n: i32) -> Vec<i32> {
 }
 
 pub fn drop(xs: &Vec<i32>, n: i32) -> Vec<i32> {
-    let mut out: Vec<i32> = vec![];
+    let mut out: Vec<i32> = Vec::<_>::new();
     let mut i: i32 = n;
     while i < (xs.len() as i32 as i32) {
         out.push(xs[i as usize]);

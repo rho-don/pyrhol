@@ -37,11 +37,21 @@ use flagset::flags;
 use std::collections::HashMap;
 use std::os::raw::c_int;
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Colors {
     RED,
     GREEN,
     BLUE,
+}
+
+impl Colors {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Colors::RED => "RED",
+            Colors::GREEN => "GREEN",
+            Colors::BLUE => "BLUE",
+        }
+    }
 }
 
 flags! {

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Internal launcher used by the script/ wrappers.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODULE="${1:?usage: _run MODULE [args...]}"
+shift
+
+export PYTHONPATH="$ROOT/src:$ROOT/src/pyq2x${PYTHONPATH:+:$PYTHONPATH}"
+
+if [ -n "${PYQ_PYTHON:-}" ]; then
+    PYTHON_BIN="$PYQ_PYTHON"
+elif [ -x "$ROOT/.venv/bin/python" ]; then
+    PYTHON_BIN="$ROOT/.venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    PYTHON_BIN="$(command -v python3)"
+else
+    echo "pyq: no Python found; run 'make setup' or set PYQ_PYTHON" >&2
+    exit 1
+fi
+
+exec "$PYTHON_BIN" -m "$MODULE" "$@"

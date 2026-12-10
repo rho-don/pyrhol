@@ -175,5 +175,6 @@ The following are dependencies invoked or installed locally, not vendored into
 this repository's source, and remain under their own licenses:
 
 - ANTLR 4 runtime (BSD-3-Clause) — `antlr4-python3-runtime`
-- Other Python packages declared in `pyproject.toml` and installed
-  into the local `uv` environment
+- AssemblyScript (Apache-2.0), TypeScript (Apache-2.0), Prettier (MIT),
+  java2typescript (MIT), JREE (MIT) — npm development dependencies
+- Other Python packages listed in `pyproject.toml` and `uv.lock`

@@ -20,6 +20,17 @@ from py2many.clike import CLikeTranspiler, class_for_typename
 from py2many.exceptions import AstIncompatibleAssign, AstUnrecognisedBinOp
 from py2many.tracer import is_enum
 
+
+def _unwrap_final_annotation(annotation):
+    """Strip ``Final[T]`` so type inference sees the value type ``T``."""
+    while isinstance(annotation, ast.Subscript):
+        inner = CLikeTranspiler._final_inner_node(annotation)
+        if inner is None:
+            break
+        annotation = inner
+    return annotation
+
+
 try:
     from typpete.context import Context
     from typpete.inference_runner import infer as infer_types_ast
@@ -383,6 +394,40 @@ class InferTypesTransformer(ast.NodeTransformer):
             raise AstIncompatibleAssign(
                 f"{target_class} incompatible with {value_class}", node
             )
+        # Propagate explicit container annotation to RHS container literals
+        # and comprehensions so backends can lower with concrete element types.
+        if node.value is not None and isinstance(node.annotation, ast.Subscript):
+            if isinstance(
+                node.value,
+                (ast.List, ast.Set, ast.Dict, ast.ListComp, ast.GeneratorExp),
+            ):
+                node.value.annotation = node.annotation
+                base_annotation = _unwrap_final_annotation(node.annotation)
+                if not isinstance(base_annotation, ast.Subscript):
+                    return node
+                elt = CLikeTranspiler._slice_value(base_annotation)
+                elt_id = get_id(elt)
+                if elt_id and not hasattr(node.value, "container_type"):
+                    node.value.container_type = (
+                        "Dict" if isinstance(node.value, ast.Dict) else "List",
+                        elt_id,
+                    )
+            elif isinstance(node.value, ast.Tuple):
+                # Frozen array literals are variadic tuples. They need the
+                # annotation for element-type mapping/boxing, but must not be
+                # mistaken for a fixed-arity Python tuple.
+                node.value.annotation = node.annotation
+            elif (
+                isinstance(node.value, ast.Call)
+                and get_id(node.value.func) == "tuple"
+                and len(node.value.args) == 1
+            ):
+                # ``tuple([...])`` is how jaq2pyq freezes ``new T[n]``.
+                # Propagate the annotation through the call to the sequence
+                # being collected so its element type (and ``Any``) survives.
+                inner = node.value.args[0]
+                if isinstance(inner, (ast.List, ast.ListComp, ast.GeneratorExp)):
+                    inner.annotation = node.annotation
         return node
 
     def visit_AugAssign(self, node: ast.AugAssign) -> ast.AST:
@@ -408,20 +453,29 @@ class InferTypesTransformer(ast.NodeTransformer):
         if new_type_str is None:
             return node
         for scope in node.scopes:
-            type_str = None
-            if isinstance(scope, ast.FunctionDef):
-                type_str = get_id(scope.returns)
-                if type_str is not None:
-                    if new_type_str != type_str:
-                        type_str = f"Union[{type_str},{new_type_str}]"
-                        scope.returns.id = type_str
-                else:
-                    # Do not overwrite source annotation with inferred
-                    if scope.returns is None:
-                        scope.returns = ast.Name(id=new_type_str)
-                        lifetime = getattr(node.value.annotation, "lifetime", None)
-                        if lifetime is not None:
-                            scope.returns.lifetime = lifetime
+            if not isinstance(scope, ast.FunctionDef):
+                continue
+            type_str = get_id(scope.returns)
+            if type_str is None:
+                # Do not overwrite a source annotation with inferred types.
+                # Inferred return annotations are marked so later inference
+                # passes can still widen them when another branch disagrees.
+                if scope.returns is None:
+                    scope.returns = ast.Name(id=new_type_str)
+                    scope.returns.inferred = True
+                    lifetime = getattr(node.value.annotation, "lifetime", None)
+                    if lifetime is not None:
+                        scope.returns.lifetime = lifetime
+                continue
+            if getattr(scope.returns, "inferred", False):
+                if new_type_str != type_str:
+                    scope.returns.id = f"Union[{type_str},{new_type_str}]"
+                continue
+            # A source annotation is authoritative: backends can narrow an
+            # inferred expression to it. Widening it to a Union here produces
+            # invalid target types such as Rust's `Union[i32,i64]`.
+            if new_type_str != type_str:
+                scope.return_type_mismatch = (type_str, new_type_str)
         return node
 
     def visit_UnaryOp(self, node):
@@ -474,8 +528,16 @@ class InferTypesTransformer(ast.NodeTransformer):
         else:
             rvar = node.right
 
-        left = lvar.annotation if lvar and hasattr(lvar, "annotation") else None
-        right = rvar.annotation if rvar and hasattr(rvar, "annotation") else None
+        def _annotation(variable):
+            annotation = (
+                variable.annotation
+                if variable and hasattr(variable, "annotation")
+                else None
+            )
+            return _unwrap_final_annotation(annotation)
+
+        left = _annotation(lvar)
+        right = _annotation(rvar)
 
         if left is None and right is not None:
             node.annotation = right
@@ -592,6 +654,17 @@ class InferTypesTransformer(ast.NodeTransformer):
                 return_type = get_inferred_type(node.args[0])
                 if return_type is not None:
                     node.annotation = return_type
+            elif fname == "cast" and len(node.args) == 2:
+                target = node.args[0]
+                if isinstance(target, ast.Name):
+                    node.annotation = ast.Name(id=target.id)
+                else:
+                    try:
+                        node.annotation = ast.Name(
+                            id=CLikeTranspiler._typename_from_type_node(target)
+                        )
+                    except Exception:
+                        pass
             elif fname in self.TYPE_DICT.values():
                 node.annotation = ast.Name(id=fname)
         self.generic_visit(node)
@@ -603,7 +676,9 @@ class InferTypesTransformer(ast.NodeTransformer):
             CLikeTranspiler._typename_from_annotation(definition)
             if hasattr(definition, "container_type"):
                 container_type, element_type = definition.container_type
-                if container_type == "Dict" or isinstance(element_type, list):
+                if container_type == "VariadicTuple":
+                    element_type = element_type[0]
+                elif container_type == "Dict" or isinstance(element_type, list):
                     element_type = element_type[1]
                 # we could check for lower/upper also
                 if hasattr(node.slice, "step"):
@@ -618,17 +693,28 @@ class InferTypesTransformer(ast.NodeTransformer):
     def visit_For(self, node):
         self.visit(node.target)
         self.visit(node.iter)
-        if hasattr(node.iter, "annotation") and isinstance(
-            node.iter.annotation, ast.Subscript
-        ):
-            typ = CLikeTranspiler._slice_value(node.iter.annotation)
-
-            if isinstance(node.target, ast.Name):
-                node.target.annotation = typ
-            elif isinstance(node.target, ast.Tuple) and isinstance(typ, ast.Subscript):
-                typ = CLikeTranspiler._slice_value(typ)
-                for e in node.target.elts:
-                    e.annotation = typ
+        if hasattr(node.iter, "annotation"):
+            iter_annotation = _unwrap_final_annotation(node.iter.annotation)
+            variadic_element = None
+            if isinstance(iter_annotation, ast.Subscript):
+                variadic_element = CLikeTranspiler._variadic_tuple_element_node(
+                    iter_annotation
+                )
+            if variadic_element is not None:
+                typ = variadic_element
+            elif isinstance(node.iter.annotation, ast.Subscript):
+                typ = CLikeTranspiler._slice_value(node.iter.annotation)
+            else:
+                typ = None
+            if typ is not None:
+                if isinstance(node.target, ast.Name):
+                    node.target.annotation = typ
+                elif isinstance(node.target, ast.Tuple) and isinstance(
+                    typ, ast.Subscript
+                ):
+                    typ = CLikeTranspiler._slice_value(typ)
+                    for e in node.target.elts:
+                        e.annotation = typ
         self.generic_visit(node)
         return node
 

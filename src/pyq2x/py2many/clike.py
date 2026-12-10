@@ -189,6 +189,54 @@ class CLikeTranspiler(ast.NodeVisitor):
     def _cast(self, name: str, to) -> str:
         return f"({to}) {name}"
 
+    def _visit_cast(self, node, vargs: List[str]) -> str:
+        if len(vargs) != 2:
+            raise AstNotImplementedError("typing.cast expects 2 args", node)
+        target_type = None
+        try:
+            target_type = self._typename_from_type_node(node.args[0])
+        except Exception:
+            pass
+        if target_type is None:
+            raise AstNotImplementedError("Unsupported typing.cast target", node)
+        mapped = self._map_type(target_type)
+        ctypes_numeric = {
+            "c_int8": "i8",
+            "c_int16": "i16",
+            "c_int32": "i32",
+            "c_int64": "i64",
+            "c_uint8": "u8",
+            "c_uint16": "u16",
+            "c_uint32": "u32",
+            "c_uint64": "u64",
+            "c_float": "f32",
+            "c_double": "f64",
+            "int8_t": "i8",
+            "int16_t": "i16",
+            "int32_t": "i32",
+            "int64_t": "i64",
+            "uint8_t": "u8",
+            "uint16_t": "u16",
+            "uint32_t": "u32",
+            "uint64_t": "u64",
+            "float": "f32",
+            "double": "f64",
+        }
+        norm = ctypes_numeric.get(target_type, ctypes_numeric.get(mapped, target_type))
+        if target_type in {"Any", "object", "_Any", "std::any"} or mapped in {
+            "Any",
+            "object",
+            "std::any",
+        }:
+            raise AstNotImplementedError(
+                "Any/object typing.cast is not supported by this backend", node
+            )
+        if norm in {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64"}:
+            return self._cast(vargs[1], self._map_type(norm))
+        raise AstNotImplementedError(
+            f"typing.cast to {target_type} is not supported by this backend", node
+        )
+
     @staticmethod
     def _slice_value(node: ast.Subscript):
         # 3.9 compatibility shim
@@ -227,18 +275,61 @@ class CLikeTranspiler(ast.NodeVisitor):
         return f"{value_type}<{index_type}>"
 
     @classmethod
+    def _variadic_tuple_type(cls, element_type) -> str:
+        """Return the target type for ``Tuple[T, ...]``."""
+        return f"Tuple[{element_type}]"
+
+    @staticmethod
+    def _subscript_name(node) -> Optional[str]:
+        """Return the bare name of a subscript, e.g. ``Final`` or ``Tuple``."""
+        if not isinstance(node, ast.Subscript):
+            return None
+        value = node.value
+        if isinstance(value, ast.Name):
+            return value.id
+        if isinstance(value, ast.Attribute):
+            name = get_id(value)
+            if name:
+                return name.rsplit(".", 1)[-1]
+        return None
+
+    @classmethod
+    def _final_inner_node(cls, node):
+        if cls._subscript_name(node) == "Final":
+            return cls._slice_value(node)
+        return None
+
+    @classmethod
+    def _variadic_tuple_element_node(cls, node):
+        if cls._subscript_name(node) != "Tuple":
+            return None
+        slice_value = cls._slice_value(node)
+        if not isinstance(slice_value, ast.Tuple) or len(slice_value.elts) != 2:
+            return None
+        element, marker = slice_value.elts
+        if isinstance(marker, ast.Constant) and marker.value is Ellipsis:
+            return element
+        return None
+
+    @classmethod
     def _visit_container_type(cls, typename: Tuple) -> str:
         value_type, index_type = typename
+        if value_type == "VariadicTuple":
+            return cls._variadic_tuple_type(index_type[0])
         if isinstance(index_type, List):
             index_contains_default = "Any" in index_type
+            if index_contains_default and any(t != "Any" for t in index_type):
+                return cls._default_type
             if not index_contains_default:
                 if any(t is None for t in index_type):
                     raise TypeNotSupported(typename)
                 index_type = ", ".join(index_type)
+            else:
+                index_type = ", ".join(index_type)
         else:
             index_contains_default = index_type == "Any"
         # Avoid types like HashMap<_, foo>. Prefer default_type instead
-        if index_contains_default or value_type == cls._default_type:
+        if value_type == cls._default_type:
             return cls._default_type
         return cls._combine_value_index(value_type, index_type)
 
@@ -260,6 +351,25 @@ class CLikeTranspiler(ast.NodeVisitor):
                 node_id = node_id.split(".")[1]
             return node_id
         elif isinstance(node, ast.Subscript):
+            # Terminal ``Final[T]`` is a binding marker, not a container. The
+            # target value type is the inner annotation.
+            final_inner = cls._final_inner_node(node)
+            if final_inner is not None:
+                node.is_final = True
+                inner = cls._typename_from_type_node(final_inner)
+                inner_container = getattr(final_inner, "container_type", None)
+                if inner_container is not None:
+                    node.container_type = inner_container
+                return inner
+
+            # ``Tuple[T, ...]`` is a frozen, variadic sequence. It has no
+            # fixed arity and must not be lowered to a Rust tuple type.
+            variadic_element = cls._variadic_tuple_element_node(node)
+            if variadic_element is not None:
+                element_type = cls._typename_from_type_node(variadic_element)
+                node.container_type = ("VariadicTuple", [element_type])
+                return cls._variadic_tuple_type(element_type)
+
             # Store a tuple like (List, int) or (Dict, (str, int)) for container types
             # in node.container_type
             # And return a target specific type
@@ -288,6 +398,18 @@ class CLikeTranspiler(ast.NodeVisitor):
                 node_id = node_id.split(".")[1]
             return node_id
         elif isinstance(node, ast.Subscript):
+            final_inner = cls._final_inner_node(node)
+            if final_inner is not None:
+                inner = cls._generic_typename_from_type_node(final_inner)
+                inner_generic = getattr(final_inner, "generic_container_type", None)
+                if inner_generic is not None:
+                    node.generic_container_type = inner_generic
+                return inner
+            variadic_element = cls._variadic_tuple_element_node(node)
+            if variadic_element is not None:
+                element_type = cls._generic_typename_from_type_node(variadic_element)
+                node.generic_container_type = ("VariadicTuple", [element_type])
+                return f"Tuple[{element_type}, ...]"
             slice_value = cls._slice_value(node)
             (value_type, index_type) = tuple(
                 map(cls._generic_typename_from_type_node, (node.value, slice_value))
@@ -304,11 +426,13 @@ class CLikeTranspiler(ast.NodeVisitor):
             type_node = getattr(node, attr)
             typename = cls._typename_from_type_node(type_node)
             if isinstance(type_node, ast.Subscript):
-                node.container_type = type_node.container_type
-                try:
-                    return cls._visit_container_type(type_node.container_type)
-                except TypeNotSupported as e:
-                    raise AstTypeNotSupported(str(e), node)
+                container_type = getattr(type_node, "container_type", None)
+                if container_type is not None:
+                    node.container_type = container_type
+                    try:
+                        return cls._visit_container_type(container_type)
+                    except TypeNotSupported as e:
+                        raise AstTypeNotSupported(str(e), node)
             if typename is None:
                 raise AstCouldNotInfer(type_node, node)
         return typename
@@ -323,7 +447,11 @@ class CLikeTranspiler(ast.NodeVisitor):
             type_node = getattr(node, attr)
             ret = cls._generic_typename_from_type_node(type_node)
             if isinstance(type_node, ast.Subscript):
-                node.generic_container_type = type_node.generic_container_type
+                generic_container_type = getattr(
+                    type_node, "generic_container_type", None
+                )
+                if generic_container_type is not None:
+                    node.generic_container_type = generic_container_type
             return ret
         return typename
 
@@ -563,11 +691,49 @@ class CLikeTranspiler(ast.NodeVisitor):
     def _visit_AssignOne(self, node, target) -> str: ...
 
     def visit_Assign(self, node) -> str:
+        for target in node.targets:
+            self._reject_final_assignment(target, node)
         return "\n".join(
             [self._visit_AssignOne(node, target) for target in node.targets]
         )
 
+    @classmethod
+    def _is_final_annotation(cls, node) -> bool:
+        return cls._subscript_name(node) == "Final"
+
+    def _final_root_name(self, target_node):
+        node = target_node
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = getattr(node, "value", None)
+        if isinstance(node, ast.Name):
+            return node.id
+        return None
+
+    def _is_final_binding(self, target_node) -> bool:
+        root = self._final_root_name(target_node)
+        if not root or not hasattr(target_node, "scopes"):
+            return False
+        definition = target_node.scopes.find(root)
+        if definition is None:
+            return False
+        if getattr(definition, "is_final", False):
+            return True
+        ann = getattr(definition, "annotation", None)
+        if self._is_final_annotation(ann):
+            return True
+        # Some scope implementations return the definition node itself.
+        target_ann = getattr(target_node, "annotation", None)
+        return self._is_final_annotation(target_ann)
+
+    def _reject_final_assignment(self, target_node, node=None) -> None:
+        if self._is_final_binding(target_node):
+            root = self._final_root_name(target_node) or "target"
+            raise AstNotImplementedError(
+                f"cannot assign through final binding '{root}'", node or target_node
+            )
+
     def visit_AugAssign(self, node) -> str:
+        self._reject_final_assignment(node.target, node)
         target = self.visit(node.target)
         op = self.visit(node.op)
         val = self.visit(node.value)
@@ -723,6 +889,8 @@ class CLikeTranspiler(ast.NodeVisitor):
             return ("", splits[0])
 
     def _dispatch(self, node, fname: str, vargs: List[str]) -> Optional[str]:
+        if fname == "cast":
+            return self._visit_cast(node, vargs)
         if fname in self._dispatch_map:
             try:
                 return self._dispatch_map[fname](self, node, vargs)

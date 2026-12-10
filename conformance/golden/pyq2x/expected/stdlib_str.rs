@@ -32,7 +32,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub fn str_methods() {
     let s: &'static str = "  Hello World  ";

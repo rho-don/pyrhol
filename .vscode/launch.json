@@ -1,0 +1,56 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Python: current file",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${file}",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src:${workspaceFolder}/src/pyq2x"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Python: pytest current file",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q", "${file}"],
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src:${workspaceFolder}/src/pyq2x"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "Java: current file (must have main)",
+      "type": "java",
+      "request": "launch",
+      "mainClass": "${fileBasenameNoExtension}",
+      "cwd": "${workspaceFolder}/examples",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Java: HelloWorld",
+      "type": "java",
+      "request": "launch",
+      "mainClass": "HelloWorld",
+      "cwd": "${workspaceFolder}/examples",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Rust: generated HelloWorld harness",
+      "type": "lldb",
+      "request": "launch",
+      "program": "/tmp/pyq-rust-helloworld",
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

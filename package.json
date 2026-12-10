@@ -1,0 +1,23 @@
+{
+  "name": "pyq-workspace",
+  "version": "0.12.10",
+  "private": true,
+  "description": "Toolchains for JAQ -> PYQ, JAQ -> AS/JREE, and PYQ -> targets",
+  "scripts": {
+    "as:build": "asc",
+    "as:verify": ".venv/bin/python -m pytest -q tests -k assemblyscript",
+    "jree:generate": "script/jaq2jree examples -o out/jree",
+    "jree:verify": ".venv/bin/python -m pytest -q tests -k typescript_jree"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "assemblyscript": "0.28.20",
+    "java2typescript": "1.1.0",
+    "jree": "1.3.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "freebuff": "^0.2.38"
+  }
+}

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Remove output and cache files left behind by transpiling, building, and testing.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DRY_RUN=0
+shopt -s nullglob
+
+usage() {
+    cat <<'EOF'
+Usage: script/clean_all [-n|--dry-run]
+
+Remove generated output and caches produced by transpiling, building, and
+testing: out/, dist/, build/, *.egg-info/, .pytest_cache/, .ruff_cache/,
+.mypy_cache/, and __pycache__/ plus stray *.pyc/*.pyo.
+
+The local .venv, node_modules, .git, lib/, specs/, sources, and tests are
+left untouched.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -n | --dry-run) DRY_RUN=1 ;;
+        -h | --help) usage; exit 0 ;;
+        *)
+            echo "clean_all: unknown argument: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+cd "$ROOT"
+
+remove() {
+    [ "$#" -eq 0 ] && return 0
+    if [ "$DRY_RUN" -eq 1 ]; then
+        for path in "$@"; do
+            if [ -e "$path" ]; then
+                printf 'would remove %s\n' "$path"
+            fi
+        done
+    else
+        rm -rf -- "$@"
+    fi
+}
+
+remove out dist build
+
+# Prune VCS, the shared venv, and installed packages before scanning for caches.
+PRUNE=(-path './.git' -o -path './.venv*' -o -path './node_modules')
+CACHE_DIRS=(
+    -name '__pycache__' -o
+    -name '.pytest_cache' -o
+    -name '.ruff_cache' -o
+    -name '.mypy_cache' -o
+    -name '*.egg-info'
+)
+BYTECODE=(-type f \( -name '*.pyc' -o -name '*.pyo' \) -not -path '*__pycache__*')
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    find . \( "${PRUNE[@]}" \) -prune -o -type d \( "${CACHE_DIRS[@]}" \) -print
+    find . \( "${PRUNE[@]}" \) -prune -o "${BYTECODE[@]}" -print
+else
+    find . \( "${PRUNE[@]}" \) -prune -o -type d \( "${CACHE_DIRS[@]}" \) -exec rm -rf {} +
+    find . \( "${PRUNE[@]}" \) -prune -o "${BYTECODE[@]}" -exec rm -f -- {} +
+fi
+
+echo "clean_all: done"

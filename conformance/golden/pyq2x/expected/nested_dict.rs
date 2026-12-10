@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 use std::collections::HashMap;
 
 pub fn nested_containers() -> bool {

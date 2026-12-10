@@ -1,6 +1,9 @@
 import ast
 import textwrap
-from typing import List
+from pathlib import Path
+from typing import Dict, List
+
+from pyq_common import split_access_name
 
 from py2many.analysis import get_id, is_global, is_void_function
 from py2many.clike import _AUTO_INVOKED, class_for_typename
@@ -23,6 +26,42 @@ from .plugins import (
     SMALL_USINGS_MAP,
 )
 from .stubs import STDLIB_ATTR_DISPATCH_TABLE, STDLIB_DISPATCH_TABLE
+
+# Module path prefix for packaged output; `go.mod` declares the same name.
+GO_MODULE = "pyq"
+
+GO_KEYWORDS = frozenset(
+    """
+    break default func interface select case defer go map struct chan else goto
+    package switch const fallthrough if range type continue for import return var
+    """.split()
+)
+
+
+def package_parts(filename) -> tuple[str, ...]:
+    """Directory parts of a module path inside the PYQ tree.
+
+    Directory mode passes paths relative to the PYQ root, so
+    ``com/acme/util/Foo.py`` is package dirs ``("com", "acme", "util")``. A
+    flat or absolute path keeps py2many's single-package output.
+    """
+    if not filename:
+        return ()
+    path = Path(filename)
+    if path.is_absolute() or ".." in path.parts:
+        return ()
+    return tuple(path.with_suffix("").parts[:-1])
+
+
+def go_package_name(parts: tuple[str, ...]) -> str:
+    name = parts[-1] if parts else GO_MODULE
+    return f"{name}_" if name in GO_KEYWORDS or not name.isidentifier() else name
+
+
+def exported(name: str) -> str:
+    """Go exports by capitalization; PYQ access prefixes are not identifiers."""
+    _, base = split_access_name(name)
+    return base[:1].upper() + base[1:]
 
 
 class GoMethodCallRewriter(ast.NodeTransformer):
@@ -256,6 +295,11 @@ class GoTranspiler(CLikeTranspiler):
 
     def __init__(self):
         super().__init__()
+        # Package-mode state; `_reset()` runs `__init__` again per module, so
+        # `_reset` restores these from the current module.
+        self._package_mode = False
+        self._package_parts: tuple[str, ...] = ()
+        self._pending_package_imports: Dict[str, set] = {}
         CLikeTranspiler._default_type = None
         self._dispatch_map = DISPATCH_MAP
         self._small_dispatch_map = SMALL_DISPATCH_MAP
@@ -264,14 +308,40 @@ class GoTranspiler(CLikeTranspiler):
         self._attr_dispatch_table = ATTR_DISPATCH_TABLE
         self._str_iter_count = 0
 
+    def _reset(self):
+        package_mode = getattr(self, "_package_mode", False)
+        package_parts = getattr(self, "_package_parts", ())
+        pending = getattr(self, "_pending_package_imports", {})
+        super()._reset()
+        self._package_mode = package_mode
+        self._package_parts = package_parts
+        self._pending_package_imports = pending
+
+    def visit_Module(self, node) -> str:
+        parts = package_parts(getattr(node, "__file__", None))
+        # Directory mode sets the tree root even for default-package files;
+        # those become the module's root package instead of package main.
+        self._package_mode = bool(parts) or getattr(self, "package_root", None) is not None
+        self._package_parts = parts
+        self._pending_package_imports = {}
+        code = super().visit_Module(node)
+        if self._package_mode:
+            # Go rejects unused imports. jaq2pyq imports every referenced type,
+            # so keep only the packages whose names occur in the output.
+            for path, names in self._pending_package_imports.items():
+                if any(name in code for name in names):
+                    self._usings.add(f'. "{path}"')
+        return code
+
     def headers(self, meta):
         return "\n".join(self._headers)
 
     def usings(self):
-        buf = "package main\n\n"  # TODO naming
+        name = go_package_name(self._package_parts) if self._package_mode else "main"
+        buf = f"package {name}\n\n"
         if self._usings:
             buf += "import (\n"
-            buf += "\n".join([f"{using}" for using in self._usings])
+            buf += "\n".join(sorted(self._usings))
             buf += ")\n"
         return buf + "\n\n"
 
@@ -283,6 +353,10 @@ class GoTranspiler(CLikeTranspiler):
         return f"// {text}\n"
 
     def visit_FunctionDef(self, node) -> str:
+        if self._package_mode and node.name == "__init__":
+            # Packaged classes are instantiated through their New<Type>
+            # constructor, which the class emitter adds.
+            return ""
         body = "\n".join([self.visit(n) for n in node.body])
         typenames, args = self.visit(node.args)
 
@@ -297,6 +371,21 @@ class GoTranspiler(CLikeTranspiler):
             receiver = None
             if len(typenames) and typenames[0] is None:
                 typenames[0] = node.self_type
+
+        is_static = is_class_method and any(
+            get_id(d) == "staticmethod" for d in getattr(node, "decorator_list", [])
+        )
+        name = node.name
+        if self._package_mode and is_class_method:
+            # Go exports by capitalization and cannot call a method on a type,
+            # so packaged methods are exported and statics become package
+            # functions named <Type><Method>.
+            if is_static:
+                name = f"{exported(node.self_type)}{exported(node.name)}"
+                receiver = None
+                receiver_type = None
+            else:
+                name = exported(node.name)
 
         args_list = []
         typedecls = []
@@ -334,10 +423,10 @@ class GoTranspiler(CLikeTranspiler):
             template = "[{}]".format(", ".join(typedecls))
 
         args = ", ".join(args_list)
-        if is_class_method:
-            funcdef = f"func ({receiver} {receiver_type}) {node.name}{template}({args}){return_type} {{"
+        if receiver is not None:
+            funcdef = f"func ({receiver} {receiver_type}) {name}{template}({args}){return_type} {{"
         else:
-            funcdef = f"func {node.name}{template}({args}){return_type} {{"
+            funcdef = f"func {name}{template}({args}){return_type} {{"
         return f"{funcdef}\n{body}}}\n\n"
 
     def visit_Return(self, node) -> str:
@@ -439,7 +528,19 @@ class GoTranspiler(CLikeTranspiler):
         fndef = node.scopes.find(fname)
 
         if isinstance(fndef, ast.ClassDef):
+            if self._package_mode:
+                vargs = [self.visit(a) for a in node.args]
+                return f"New{fname}({', '.join(vargs)})"
             return self._visit_struct_literal(node, fname, fndef)
+
+        if (
+            self._package_mode
+            and isinstance(fndef, ast.FunctionDef)
+            and getattr(fndef, "self_type", None)
+            and any(get_id(d) == "staticmethod" for d in fndef.decorator_list)
+        ):
+            # Unqualified static call from inside the declaring class.
+            fname = f"{exported(fndef.self_type)}{exported(fndef.name)}"
 
         vargs = []
 
@@ -455,6 +556,13 @@ class GoTranspiler(CLikeTranspiler):
             args = ", ".join(vargs)
         else:
             args = ""
+        if self._package_mode and isinstance(node.func, ast.Attribute):
+            receiver = node.func.value
+            attr = exported(node.func.attr)
+            receiver_id = get_id(receiver)
+            if receiver_id and is_class_or_module(receiver_id, node.scopes):
+                return f"{receiver_id}{attr}({args})"
+            return f"{self.visit(receiver)}.{attr}({args})"
         return f"{fname}({args})"
 
     def _dispatch_attribute_call(self, node) -> str:
@@ -653,7 +761,41 @@ class GoTranspiler(CLikeTranspiler):
         fields = "\n".join(fields)
         body = [self.visit(b) for b in node.body]
         body = "\n".join(body)
-        return f"type {node.name} struct {{\n{fields}\n}}\n{body}\n"
+        constructor = ""
+        if self._package_mode:
+            init = next(
+                (
+                    b
+                    for b in node.body
+                    if isinstance(b, ast.FunctionDef) and b.name == "__init__"
+                ),
+                None,
+            )
+            constructor = self._emit_constructor(node, init, list(declarations))
+        return f"type {node.name} struct {{\n{fields}\n}}\n{constructor}{body}\n"
+
+    def _emit_constructor(self, node, init, fields: List[str]) -> str:
+        """Build the exported New<Type> constructor for package mode.
+
+        Go has no cross-package access to the struct's fields, so construction
+        is lowered to a package-level function that can set them.
+        """
+        params = []
+        if init is not None:
+            params = [a for a in init.args.args if get_id(a) != "self"]
+        sig_args = []
+        for param in params:
+            typename = "interface{}"
+            if param.annotation is not None:
+                typename = self._typename_from_annotation(param)
+            sig_args.append(f"{get_id(param)} {typename}")
+        literal = ", ".join(
+            f"{field}: {get_id(param)}" for field, param in zip(fields, params)
+        )
+        return (
+            f"func New{node.name}({', '.join(sig_args)}) {node.name} "
+            f"{{ return {node.name}{{{literal}}} }}\n\n"
+        )
 
     def _visit_enum(self, node, typename, members) -> str:
         ret = f"type {node.name} {typename}\n\n"
@@ -701,6 +843,17 @@ class GoTranspiler(CLikeTranspiler):
 
     def _import_from(self, module_name: str, names: List[str], level: int = 0) -> str:
         if module_name.split(".", 1)[0] in STDLIB_MODULE_NAMES:
+            return ""
+        if self._package_mode and "." in module_name:
+            # A dotted PYQ module names the class file; the Go package is its
+            # directory. Dot-import it so generated code stays unqualified.
+            package = module_name.rsplit(".", 1)[0].replace(".", "/")
+            if package == "/".join(self._package_parts):
+                # Same package: a self-import is a Go import cycle.
+                return ""
+            path = f"{GO_MODULE}/{package}"
+            used = {n for n in names if n != "*"}
+            self._pending_package_imports.setdefault(path, set()).update(used)
             return ""
         if len(names) == 1:
             # TODO: make this more generic so it works for len(names) > 1

@@ -1,0 +1,104 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyq-workspace"
+dynamic = ["version"]
+description = "PYQ language workspace: JAQ -> PYQ, JAQ -> AS/JREE, PYQ -> targets"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "antlr4-python3-runtime==4.7.2",
+    "argparse_dataclass",
+    "spy-ast>=0.1.7",
+    "tree-sitter",
+    "tree-sitter-cpp",
+    "tree-sitter-rust",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "black==24.10.0",
+    "flake8",
+    "astpretty",
+    "unittest-expander",
+    "setuptools",
+]
+kotlin = ["jgo<2"]
+
+[project.scripts]
+jaq2pyq = "jaq2pyq.cli:main"
+jaq2as = "jaq2as.cli:main"
+jaq2jree = "jaq2jree.cli:main"
+pyq2x = "pyq2x.cli:main"
+java2x = "pyqcli.cli:main"
+java2rust = "pyqcli.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "pyq_common.version.__version__"}
+
+[tool.setuptools]
+packages = [
+    "jaq2pyq",
+    "jaq2pyq.lang",
+    "jaq2as",
+    "jaq2jree",
+    "pyq2x",
+    "pyq_common",
+    "py2many",
+    "py2many.pycpp",
+    "py2many.pyd",
+    "py2many.pydart",
+    "py2many.pygo",
+    "py2many.pyjaq",
+    "py2many.pyjl",
+    "py2many.pykt",
+    "py2many.pylean",
+    "py2many.pymojo",
+    "py2many.pynim",
+    "py2many.pyrs",
+    "py2many.pysmt",
+    "py2many.pyv",
+    "py2many.pyzig",
+    "pyqcli",
+]
+
+[tool.setuptools.package-dir]
+"jaq2pyq" = "src/jaq2pyq"
+"jaq2pyq.lang" = "src/jaq2pyq/lang"
+"jaq2as" = "src/jaq2as"
+"jaq2jree" = "src/jaq2jree"
+"pyq2x" = "src/pyq2x"
+"pyq_common" = "src/pyq_common"
+"py2many" = "src/pyq2x/py2many"
+"py2many.pycpp" = "src/pyq2x/py2many/pycpp"
+"py2many.pyd" = "src/pyq2x/py2many/pyd"
+"py2many.pydart" = "src/pyq2x/py2many/pydart"
+"py2many.pygo" = "src/pyq2x/py2many/pygo"
+"py2many.pyjaq" = "src/pyq2x/py2many/pyjaq"
+"py2many.pyjl" = "src/pyq2x/py2many/pyjl"
+"py2many.pykt" = "src/pyq2x/py2many/pykt"
+"py2many.pylean" = "src/pyq2x/py2many/pylean"
+"py2many.pymojo" = "src/pyq2x/py2many/pymojo"
+"py2many.pynim" = "src/pyq2x/py2many/pynim"
+"py2many.pyrs" = "src/pyq2x/py2many/pyrs"
+"py2many.pysmt" = "src/pyq2x/py2many/pysmt"
+"py2many.pyv" = "src/pyq2x/py2many/pyv"
+"py2many.pyzig" = "src/pyq2x/py2many/pyzig"
+"pyqcli" = "src/pyqcli"
+
+[tool.setuptools.package-data]
+"jaq2pyq.lang" = ["*.g4", "*.interp", "*.tokens", "Makefile"]
+"py2many.pylean" = ["fmt.lean"]
+
+[tool.isort]
+profile = "black"
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    "ignore:typing.io is deprecated, import directly from typing instead.*:DeprecationWarning:antlr4.*",
+    "ignore:typing.io is deprecated, import directly from typing instead.*:DeprecationWarning:jaq2pyq.lang.*",
+]

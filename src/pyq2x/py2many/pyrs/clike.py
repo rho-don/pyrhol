@@ -4,6 +4,7 @@ from py2many.clike import CLikeTranspiler as CommonCLikeTranspiler
 from py2many.clike import LifeTime
 
 from .inference import (
+    RUST_ANY_TYPE,
     RUST_CONTAINER_TYPE_MAP,
     RUST_RANK_TO_TYPE,
     RUST_TYPE_MAP,
@@ -45,10 +46,18 @@ class CLikeTranspiler(CommonCLikeTranspiler):
 
     @classmethod
     def _map_type(cls, typename, lifetime=LifeTime.UNKNOWN) -> str:
+        if typename == "Any":
+            return RUST_ANY_TYPE
         ret = CommonCLikeTranspiler._map_type(typename, lifetime)
         if lifetime == LifeTime.STATIC and ret[0] == "&":
             return f"&'static {ret[1:]}"
         return ret
+
+    @classmethod
+    def _variadic_tuple_type(cls, element_type) -> str:
+        # A frozen Java array is a borrowed slice in Rust. ``&[T]`` is already
+        # a reference, so callers must not add another ``&``.
+        return f"&[{element_type}]"
 
     def visit_Name(self, node) -> RustNode:
         if node.id in self._keywords:

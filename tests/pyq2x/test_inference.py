@@ -6,6 +6,7 @@ import unittest
 import pytest
 
 from py2many.inference import infer_types, infer_types_typpete
+from py2many.scope import add_scope_context
 
 typpete_required = pytest.mark.skipif(
     importlib.util.find_spec("typpete") is None,
@@ -26,6 +27,18 @@ class TestInference:
         assert tree.body[0].targets[0].annotation.value.id == "List"
         if sys.version_info[1] != 8:
             assert tree.body[0].targets[0].annotation.slice.id == "int"
+
+    def test_explicit_return_annotation_is_not_widened(self):
+        tree = parse(
+            "def f() -> i32:",
+            "    return 1",
+        )
+        add_scope_context(tree)
+        # core_transformers runs inference twice on the way to a target.
+        infer_types(tree)
+        infer_types(tree)
+        assert tree.body[0].returns.id == "i32"
+        assert tree.body[0].return_type_mismatch == ("i32", "int")
 
 
 @typpete_required

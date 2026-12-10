@@ -31,7 +31,6 @@
 
 extern crate anyhow;
 use anyhow::Result;
-use std::collections;
 
 pub const code_0: i32 = 0;
 pub const code_1: i32 = 1;

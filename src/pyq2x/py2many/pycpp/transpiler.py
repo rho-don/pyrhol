@@ -672,30 +672,42 @@ class CppTranspiler(CLikeTranspiler):
         elts = [self.visit(e) for e in node.elts]
         return "std::make_tuple({})".format(", ".join(elts))
 
+    def _exception_message(self, node) -> str:
+        exc = node.exc
+        if exc is None:
+            return '"exception"'
+        if (
+            isinstance(exc, ast.Call)
+            and isinstance(exc.func, ast.Name)
+            and exc.func.id in {"Exception", "RuntimeException"}
+        ):
+            if exc.args:
+                return self.visit(exc.args[0])
+            return '"exception"'
+        return self.visit(exc)
+
+    def visit_Raise(self, node) -> str:
+        self._usings.add("<stdexcept>")
+        return f"throw std::runtime_error({self._exception_message(node)});"
+
+    def visit_ExceptHandler(self, node) -> str:
+        name = getattr(node, "name", None) or "e"
+        body = "\n".join([self.visit(child) for child in node.body])
+        return f"catch (const std::exception& {name}) {{\n{body}\n}}"
+
     def visit_Try(self, node, finallybody=None) -> str:
-        self._usings.add("<iostream>")
+        self._usings.add("<stdexcept>")
         buf = ["try {"]
         buf += [self.visit(n) for n in node.body]
-        buf.append("} catch (const std::exception& e) {")
-
-        buf += [self.visit(h) for h in node.handlers]
-
-        if finallybody:
-            buf.append("try { // finally")
-            buf += [self.visit(b) for b in finallybody]
-            buf.append("} throw e;")
-
         buf.append("}")
-        buf.append(
-            "catch (const std::overflow_error& e) "
-            '{ std::cout << "OVERFLOW ERROR" << std::endl; }'
-        )
-        buf.append(
-            "catch (const std::runtime_error& e) "
-            '{ std::cout << "RUNTIME ERROR" << std::endl; }'
-        )
-        buf.append("catch (...) " '{ std::cout << "UNKNOWN ERROR" << std::endl; 0}')
-
+        for handler in node.handlers:
+            buf.append(self.visit(handler))
+        if not node.handlers:
+            buf.append("catch (...) { throw; }")
+        finalbody = node.finalbody or finallybody or []
+        if finalbody:
+            buf.append("// finally")
+            buf += [self.visit(b) for b in finalbody]
         return "\n".join(buf)
 
     def visit_Assert(self, node) -> str:

@@ -35,6 +35,15 @@ RUST_TYPE_MAP = {
     io.RawIOBase: "std::fs::File",
 }
 
+RUST_ANY_TYPE = "std::rc::Rc<dyn std::any::Any>"
+
+RUST_SPECIAL_TYPE_MAP = {
+    # Java object references are shared. ``Rc`` keeps element reads (and
+    # enhanced-for bindings) cheap and cloneable while still erasing the
+    # concrete Java type.
+    "Any": RUST_ANY_TYPE,
+}
+
 RUST_CONTAINER_TYPE_MAP = {
     "List": "Vec",
     "Dict": "HashMap",
@@ -91,6 +100,12 @@ class RustInference(LanguageInferenceBase):
     EXTENSION_TYPE_MAP = RUST_EXTENSION_TYPE_MAP
 
     @classmethod
+    def map_type(cls, typename):
+        if typename in RUST_SPECIAL_TYPE_MAP:
+            return RUST_SPECIAL_TYPE_MAP[typename]
+        return super().map_type(typename)
+
+    @classmethod
     def extension_map_type(cls, typename, return_type=False):
         if typename == "_":
             return "&PyAny"
@@ -118,14 +133,14 @@ class RustInference(LanguageInferenceBase):
             return typename
 
     @classmethod
-    def map_type(cls, typename, extension=False, return_type=False):
+    def map_type_with_extension(cls, typename, extension=False, return_type=False):
         if extension:
             return cls.extension_map_type(typename, return_type)
-        return super().map_type(typename)
+        return cls.map_type(typename)
 
 
 def map_type(typename, extension=False, return_type=False):
-    return RustInference.map_type(typename, extension, return_type)
+    return RustInference.map_type_with_extension(typename, extension, return_type)
 
 
 def get_inferred_rust_type(node):

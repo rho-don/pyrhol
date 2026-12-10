@@ -13,7 +13,7 @@ usable in a 'normal' Python workspace, but with the intention of being
 transpiled into other languages — and the optional source file
 naming of `*.pyq` or `*.πρ`, in order to be explicit.
 
-Based on py2many, decaf2many and ANTLR (see below), it is accompanied by JAQ,
+Based on py2many, decaf2many, and ANTLR (see below), it is accompanied by JAQ,
 a corresponding subset of Java (JDK 6/8), which is to be transpiled into PYQ.
 
 WIP ...
@@ -21,19 +21,23 @@ WIP ...
 Copyright (c) 2026  Roland Horsch < gx work
 s .at. ma il.de > for the presented form
 
-See (top-level) LICENSE file (= MIT) and (!) the details in the final section.
+See the (top-level) LICENSE file (= MIT) and (!) the details in the final section.
 
 Please inform the author in case of potential (and certainly unintended)
 conflicts.
 
-## JAQ/ PYQ (TODO!)
+## JAQ/ PYQ
 
 The langspec of PYQ ([`specs/pyq.md`](specs/pyq.md)) is the contract between
 the two sides of the pipeline:
 
 - [`jaq2pyq`](src/jaq2pyq) translates JAQ, the Java subset described in
   [`specs/jaq.md`](specs/jaq.md), to PYQ.
-- [`pyq2x`](src/pyq2x) translates PYQ to Rust, Go, etc.
+- [`pyq2x`](src/pyq2x) translates PYQ to Rust, C++, Go, JAQ (JDK 6 level),
+  and the other py2many targets.
+- [`pyqcli`](src/pyqcli) is the thin `java2x` CLI that composes them.
+- [`jaq2as`](src/jaq2as) and [`jaq2jree`](src/jaq2jree) are sibling JAQ
+  emitters: they read the same Java inputs but bypass PYQ.
 
 The JAQ subset of Java includes simple user classes with simple constructors.
 Generated PYQ states Java return types explicitly.
@@ -42,15 +46,57 @@ specs for the full supported subset.
 
 ## Layout
 
-TBD ...
+```text
+specs/                     normative PYQ + JAQ specs
+conformance/golden/        exact-input/output goldens grouped by pipeline stage
+conformance/extra/         fixtures for extension- and package-mode transpilation
+examples/                  sample-derived Java programs
+src/jaq2pyq/               JAQ -> PYQ (ANTLR parser copied in-tree)
+src/jaq2as/                JAQ -> AssemblyScript
+src/jaq2jree/              JAQ -> TypeScript/JREE
+src/pyq2x/                 PYQ -> targets (py2many copied in-tree)
+src/pyq_common/            shared access-prefix and reserved-keyword policy
+src/pyqcli/                java2x orchestration and shared tool discovery
+script/                    wrappers for every command
+lib/                       optional google-java-format jar for --jaq
+tests/golden/              exact conformance comparisons
+tests/behavior/            semantics, CLI, and cross-stage assertions
+tests/pyq2x/               portable py2many unit tests
+```
 
 ## Setup
 
-TBD ... The workspace uses a Python 3.12 venv (`uv`) and corresponding `node_modules`.
+The workspace is standalone: it has its own Python 3.12 venv (`uv`) and its
+own `node_modules`.
+
+```bash
+make setup          # uv python install 3.12 + uv sync --frozen --extra test + npm ci
+make check          # pytest, black, flake8, shell syntax, wheel build, AS/JREE checks
+```
+
+`.python-version` pins Python 3.12 and `uv.lock` pins the Python dependencies.
 
 ## Commands
 
-TBD ...
+`script/java2x` is the day-to-day command. The wrappers prefer `PYQ_PYTHON`,
+then `.venv/bin/python`, then `python3` on PATH, and set `PYTHONPATH` for the
+in-tree packages.
+
+```bash
+script/java2x examples --out out --lang rust --lang assemblyscript
+script/java2x examples --out out/jaq --lang jaq --verify
+script/java2x examples --out out/jree --lang typescript-jree --verify
+script/jaq2pyq examples/HelloWorld.java --outdir out/pyq
+script/jaq2as examples/CmyBits.java -o out/as
+script/jaq2jree examples/Numbers.java -o out/jree
+script/pyq2x --rust --outdir out/rust out/pyq/HelloWorld.py
+make test
+make validate
+```
+
+The console scripts (`jaq2pyq`, `jaq2as`, `jaq2jree`, `pyq2x`, `java2x`,
+`java2rust`) are declared in `pyproject.toml`; an editable install
+(`uv pip install -e .`) puts them inside `.venv/bin`.
 
 ## Based on
 
@@ -66,7 +112,12 @@ TBD ...
 ## Regarding the license
 
 This repository is based on the ones mentioned above, plus the dependencies defined
-for uv (TODO), plus other code pieces from the author's other repositories.
+for uv, plus other code pieces from the author's other repositories.
+
+The changes in the implementations are done mostly by AI agents (OpenCode and
+Freebuff), according to the specs, design texts, additional code samples, and
+guidance provided by Roland Horsch, and reviewed by Roland Horsch. See
+[`AI_DISCLOSURE.md`](AI_DISCLOSURE.md).
 
 To the best of my knowledge, the code provided should be compatible with the MIT
 license of the top-level LICENSE file (cf. license files and copyright notices

@@ -48,6 +48,16 @@ pub enum Colors {
     BLUE,
 }
 
+impl Colors {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Colors::RED => "RED",
+            Colors::GREEN => "GREEN",
+            Colors::BLUE => "BLUE",
+        }
+    }
+}
+
 pub fn show() {
     let color_map: &HashMap<Colors, &str> = &[
         (Colors::RED, "1"),
