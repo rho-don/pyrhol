@@ -1,0 +1,362 @@
+name: Flexible Matrix
+
+# Controls when the action will run.
+on:
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+    inputs:
+      focus:
+        type: choice
+        description: 'Which langauges to test'
+        default: ''
+        options:
+        - cpp
+        - dart
+        - go
+        - julia
+        - kotlin
+        - lean
+        - nim
+        - smt
+        - vlang
+        - dlang
+        - mojo
+        - zig
+        - omni
+        - ''
+      os:
+        type: choice
+        description: 'Which Ubuntu runner to use for the CI container'
+        default: 'ubuntu-24.04'
+        options:
+        - ubuntu-22.04
+        - ubuntu-24.04
+      python_version:
+        description: 'Which python versions to test'
+        default: '["3.12"]'
+
+# Cancel previous jobs for the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: write
+  checks: write
+  contents: read
+  packages: write
+
+env:
+  FOCUS: ${{ github.event.inputs.focus }}
+jobs:
+  ci-image:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      desktop_image: ${{ steps.image.outputs.desktop_image }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set image name
+        id: image
+        shell: bash
+        run: |
+          focus="${FOCUS:-all}"
+          if [ "${focus}" = "all" ] || [ "${focus}" = "omni" ]; then
+            docker_file="docker/Dockerfile.omni"
+          elif [ "${focus}" = "julia" ]; then
+            docker_file="docker/Dockerfile.julia"
+          else
+            docker_file="docker/Dockerfile"
+          fi
+          image_hash="$(git ls-files "${docker_file}" docker/entrypoint.sh scripts | sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
+          image_base="ghcr.io/${GITHUB_REPOSITORY,,}-ci"
+          if [ "${focus}" = "all" ]; then
+            image="${image_base}:all-${image_hash:0:20}"
+            desktop_image="${image_base}:latest"
+          else
+            image="${image_base}-${focus}:${image_hash:0:20}"
+            desktop_image="${image_base}-${focus}:latest"
+          fi
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "desktop_image=${desktop_image}" >> "$GITHUB_OUTPUT"
+          echo "docker_file=${docker_file}" >> "$GITHUB_OUTPUT"
+          echo "Developer image: \`${desktop_image}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log in to GHCR
+        shell: bash
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Check CI image cache
+        id: image-cache
+        shell: bash
+        run: |
+          if docker buildx imagetools inspect "${{ steps.image.outputs.image }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Docker builder
+        if: steps.image-cache.outputs.exists != 'true'
+        shell: bash
+        run: |
+          docker buildx create --use
+
+      - name: Build CI image
+        if: steps.image-cache.outputs.exists != 'true'
+        shell: bash
+        run: |
+          docker buildx build \
+            --cache-from type=gha,scope=py2many-ci \
+            --cache-to type=gha,mode=max,scope=py2many-ci \
+            --build-arg FOCUS="${FOCUS}" \
+            --file "${{ steps.image.outputs.docker_file }}" \
+            --tag "${{ steps.image.outputs.image }}" \
+            --tag "${{ steps.image.outputs.desktop_image }}" \
+            --push \
+            .
+
+  build:
+    needs: ci-image
+
+    strategy:
+      matrix:
+        python-version: ${{ fromJSON(github.event.inputs.python_version)}}
+    runs-on: ${{ github.event.inputs.os }}
+    container:
+      image: ${{ needs.ci-image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Trust checked-out workspace
+        shell: bash
+        run: |
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Prepare omni test workspace
+        if: ${{ env.FOCUS == 'omni' }}
+        shell: bash
+        run: |
+          mkdir -p tests/build
+          cp -a /work/tests/build/. tests/build/
+          mkdir -p tests/build/tests/build
+          cp -a /work/tests/build/. tests/build/tests/build/
+
+      - name: Set KOTLIN_HOME
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'kotlin') }}
+        shell: bash
+        run: |
+          echo KOTLIN_HOME=$(kotlin -e 'System.getProperty("kotlin.home")') >> $GITHUB_ENV
+
+      - name: Install go packages
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'go') }}
+        shell: bash
+        run: |
+          scripts/go-setup.sh
+
+      - name: Install zig packages
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'zig') }}
+        shell: bash
+        run: |
+          scripts/zig-setup.sh
+
+      - name: Install SMT packages
+        if: ${{ !env.FOCUS || env.FOCUS == 'omni' || env.FOCUS == 'smt' }}
+        shell: bash
+        run: |
+          echo "$(pwd)/scripts/" >> $GITHUB_PATH
+
+      - name: Install tox
+        run: |
+          pip3 --version
+          tox --version
+
+      - name: Install C++ packages
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'cpp') }}
+        shell: bash
+        run: |
+          scripts/cpp-setup.sh
+
+      - name: Install V packages
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'vlang') }}
+        shell: bash
+        run: |
+          scripts/vlang-setup.sh
+
+      - name: Install D Packages
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'dlang') }}
+        shell: bash
+        run: |
+          mkdir -p tests/build && cd tests/build
+          dub init -n .
+          dub add dfmt
+          dub fetch dfmt --cache=local
+
+      - name: Install dart dependencies
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'dart') }}
+        shell: bash
+        run: |
+          scripts/dart-setup.sh
+
+      - name: Install rust stable toolchain
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'rust') }}
+        shell: bash
+        run: |
+          rustup default stable
+          rustup component add clippy rustfmt
+
+      - name: Install lean toolchain
+        if: ${{ env.FOCUS != 'omni' && (!env.FOCUS || env.FOCUS == 'lean') }}
+        shell: bash
+        run: |
+          set -exo pipefail
+          # Lean 4 ships standalone per-platform toolchain archives
+          # (bin/lean, bin/lake, ...), so install directly. Keep the version in
+          # sync with .mise/config.lean.toml ("http:lean").
+          LEAN_VERSION=4.34.1
+          LEAN_ROOT="/opt/lean-${LEAN_VERSION}-linux"
+          curl -fsSL -o /tmp/lean.zip \
+            "https://github.com/leanprover/lean4/releases/download/v${LEAN_VERSION}/lean-${LEAN_VERSION}-linux.zip"
+          unzip -q /tmp/lean.zip -d /opt
+          rm -f /tmp/lean.zip
+          # Make lean available to the Run tox step; also verify now.
+          echo "${LEAN_ROOT}/bin" >> "$GITHUB_PATH"
+          export PATH="${LEAN_ROOT}/bin:${PATH}"
+          lean --version
+
+          # Verify the toolchain exactly the way the tests use it, and fail
+          # here with a readable message instead of surfacing as ~100
+          # transpiler test failures. Every probe is reported before the step
+          # fails, so one run diagnoses everything.
+          #
+          # Both `lean` and `lake` locate their installation from their own
+          # executable path (IO.appDir / /proc/self/exe), so these probes are
+          # about that: the image installs a real glibc loader (see
+          # docker/Dockerfile) precisely because gcompat's ld-linux shim is
+          # busybox and made every self-path read "/bin/busybox".
+          smoke_dir="$(mktemp -d)"
+          printf 'import Init\n\ndef main : IO Unit := IO.println "lean smoke ok"\n' \
+            > "${smoke_dir}/Main.lean"
+          cat > "${smoke_dir}/lakefile.toml" <<'EOF'
+          name = "smoke"
+          defaultTargets = ["smoke"]
+
+          [[lean_exe]]
+          name = "smoke"
+          root = "Main"
+          EOF
+
+          smoke_failed=0
+          probe() {
+            local name="$1"
+            shift
+            echo "== smoke: ${name}"
+            if "$@"; then
+              echo "   ok"
+            else
+              echo "   FAILED: ${name}"
+              smoke_failed=1
+            fi
+          }
+
+          # `lean --print-prefix` is the authoritative self-path check: it is
+          # IO.appDir.parent, i.e. the parent of the running executable's
+          # directory. (Don't probe this with `readlink /proc/self/exe` from a
+          # shell -- that reports readlink's own path, busybox on Alpine.)
+          probe "lean resolves its own sysroot" test "$(lean --print-prefix)" = "${LEAN_ROOT}"
+          probe "lean resolves the stdlib" lean "${smoke_dir}/Main.lean"
+          probe "lean runs a program" lean --run "${smoke_dir}/Main.lean"
+          probe "lake finds its own installation" lake --version
+          probe "lake builds a project" \
+            bash -c "cd '${smoke_dir}' && lake build && ./.lake/build/bin/smoke"
+
+          exit "${smoke_failed}"
+
+      - name: Run tox
+        shell: bash
+        run: |
+          set -exo pipefail
+          export HOME=/root
+          export CARGO_HOME=/root/.cargo
+          export RUSTUP_HOME=/root/.rustup
+          PYTHON_VERSION="${{ matrix.python-version }}"
+          if [ "$FOCUS" = "omni" ]; then
+            export TOXENV="py${PYTHON_VERSION//.}-full"
+            tox -v 2>&1 | tee tests/tox.log
+          elif [ "$FOCUS" ]; then
+            # Single-language envs (e.g. lean) don't install pytest-cov and
+            # their tox command runs no coverage, so don't pass coverage flags.
+            export TOXENV="py${PYTHON_VERSION//.}-${FOCUS}"
+            export PYTEST_ADDOPTS="-k $FOCUS"
+            tox -v 2>&1 | tee tests/tox.log
+          else
+            export TOXENV="py${PYTHON_VERSION//.}-full"
+            tox -v 2>&1 | tee tests/tox.log
+          fi
+
+      - name: Summarize tox results
+        if: always()
+        shell: bash
+        run: |
+          echo "### Tox result" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f tests/tox.log ]; then
+            summary="$(grep -E '={2,} .* (failed|passed|skipped|warnings|errors) .* ={2,}' tests/tox.log | tail -n 1 || true)"
+            if [ -n "$summary" ]; then
+              echo "\`$summary\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "No pytest summary line found in tests/tox.log." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "tests/tox.log was not created." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publish Test Results
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        if: always()
+        with:
+          files: "tests/current-results.xml"
+
+      - name: Archive test results
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-xml-results
+          path: tests/current-results.xml
+
+
+  lint:
+    needs: ci-image
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.ci-image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Remove expected .py files
+        run: rm tests/expected/*.py tests/dir_cases/test1-*-expected/*.py
+
+      - name: Run isort
+        run: isort --check --diff */ *.py
+
+      - name: Run black
+        run: black --check */ *.py
+
+      - name: Remove test case .py files
+        run: rm tests/cases/*.py
+
+      - name: Run flake8
+        run: flake8 .
+
+      - name: Run cpplint
+        run: cpplint --filter=-legal/copyright,-whitespace/semicolon,-runtime/reference tests/expected/*.cpp
