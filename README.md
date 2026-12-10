@@ -73,14 +73,14 @@ license of the top-level LICENSE file (cf. license files and copyright notices
 in the included subdirectories, and THIRD_PARTY_NOTICES.md, which reproduces the
 full license texts):
 
-- py2many (https:// github.com/ adsharma/py2many):
+- py2many (https: // github.com/ adsharma/py2many):
   - (c) 2015 Lukas Martinelli
   - (c) 2019 Julian Konchunas
   - (c) 2020 Arun Sharma
-- decaf2many (https:// github.com/ adsharma/decaf2many):
+- decaf2many (https: // github.com/ adsharma/decaf2many):
   - Copyright (c) 2021, Arun Sharma
-- Grammars-V4 (@2026-12-09):
-  According to https:// github.com/ antlr/grammars-v4/blob/master/House_Rules.md:
+- Grammars-V4 (as of 2026-12-09):
+  According to https: // github.com/ antlr/grammars-v4/blob/master/House_Rules.md:
   'There is no single license for the Antlr4 grammars. Some of the grammars on
   the tree were forward-ported from grammrs-v3 and in those cases the original
   author information was usually included. Many of the grammars have licensing
@@ -120,3 +120,4 @@ history of this repository):
 
 (Impressum: IMPRESSUM.md @ github.com/dib2x/dib2x.github.io =
 https://github.com/dib2x/dib2x.github.io/blob/main/IMPRESSUM.md)
+

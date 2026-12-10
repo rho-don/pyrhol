@@ -7,7 +7,7 @@ for being transpiled into other languages.
 
 ### Types
 
-- Fixed width numerics (i8, i32, i64, u8, u32, u64, f64)
+- Fixed width numerics (i8, i32, i64, u8, u16, u32, u64, f64)
 - Strings
 - Homogeneous List, Set, Dicts
 - `Final[T]` immutable local bindings and `Tuple[T, ...]` frozen sequences
@@ -21,7 +21,7 @@ for being transpiled into other languages.
 - Enums
 - Imports
 
-### Object oriented programming
+### Object-oriented programming
 
 - Classes
 - Instance methods and `__init__` constructors via `self`
@@ -37,7 +37,7 @@ for being transpiled into other languages.
     the closest supported scope (or public) but must not narrow visibility.
   - Do not create a `__`-prefixed name as a side effect.
 
-## Not Supported Features
+## Not supported
 
 - Dynamic typing. Every variable should have an explicit type or the type
   inference code must be able to infer the type.
@@ -46,7 +46,7 @@ for being transpiled into other languages.
 ## Immutability annotations
 
 Python does not support deep immutability, but PYQ strives to make intended
-immutability expressable. PYQ uses three markers:
+immutability expressible. PYQ uses three markers:
 
 - `Final[T]` marks a deeply immutable binding, stricter than Python's
   `typing.Final` in the same way JAQ `final` is stricter than Java's `final`.
