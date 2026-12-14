@@ -3,6 +3,9 @@
 Transpiler for subsets of Java, Python, Rust, Typescript, AS (WIP !, merge requests are welcome)
 
 
+<img src="assets/pyrhol-icon.svg" alt="PYrhoL icon: ΠΡ pillars" width="112" align="right">
+
+
 > Free your mind! -- Morpheus
 
 PYrhoL is the pyrolytic variant of Python, abbreviated as PYQ with a ligature

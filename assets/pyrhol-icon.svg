@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">PYrhoL icon: ΠΡ pillars crowned with flame under a blue sky</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1552a5"/>
+      <stop offset="1" stop-color="#57b7f4"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f8e6ae"/>
+      <stop offset=".48" stop-color="#fff5ce"/>
+      <stop offset="1" stop-color="#dfb76d"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff29a"/>
+      <stop offset=".48" stop-color="#ffb632"/>
+      <stop offset="1" stop-color="#ec5a30"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect width="256" height="256" rx="54"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="256" height="256" fill="url(#sky)"/>
+    <circle cx="128" cy="116" r="92" fill="#b9e8ff" opacity=".12"/>
+    <path d="M0 206c48-17 89-11 132-3s81 9 124-9v62H0z" fill="#174c91" opacity=".34"/>
+    <path d="M128 25c-2 23-22 31-22 52 0 17 10 28 22 28s22-11 22-28c0-12-7-21-14-31 1 11-2 17-8 22 3-17-2-29 0-43Z" fill="url(#flame)"/>
+    <path d="M128 62c-1 12-10 18-10 29 0 8 4 13 10 13s10-5 10-13c0-6-3-10-6-14 0 7-2 10-5 12 1-10-1-18 1-27Z" fill="#fff3b1"/>
+    <path d="M116 101h24v10h-24z" fill="#d89e4a"/>
+    <path d="M36 112h99.11v17h-26.22v75h26.22v-75H81.61v75H55.39v-75H36z" fill="#173f75" opacity=".32" transform="translate(4 5)"/>
+    <path d="M43 107h98.11v17h-26.22v80h26.22v-80H77.61v80H51.39v-80H43z" fill="url(#stone)"/>
+    <path d="M114.89 107h39.61c23 0 38 14 38 35s-15 35-38 35h-13.39v27h-26.22z" fill="#173f75" opacity=".32" transform="translate(4 5)"/>
+    <path d="M114.89 107h39.61c22 0 37 14 37 35s-15 35-37 35h-13.39v27h-26.22z" fill="url(#stone)"/>
+    <path d="M141.11 124H154c11 0 18 7 18 18s-7 18-18 18h-12.89z" fill="#2869ad"/>
+    <path d="M40 204h101.5v12H40z" fill="#f3d996"/>
+    <path d="M44 210h93" stroke="#fff4cc" stroke-linecap="round" opacity=".8"/>
+  </g>
+</svg>
