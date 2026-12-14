@@ -25,6 +25,6 @@ class _ControlFlow:
         return x >= 0 and x < 10
 
     def logIfNegative(self, x: i32) -> None:
-        if x < 0:
+        if x >= 0:
             return
         print(x)

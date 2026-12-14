@@ -62,7 +62,7 @@ impl ControlFlow {
     }
 
     pub fn logIfNegative(&self, x: i32) {
-        if x < 0 {
+        if x >= 0 {
             return;
         }
         println!("{}", x);

@@ -14,7 +14,7 @@ from pyq_common import __version__
 from pyqcli.cli import main as java2x_main
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "0.12.10"
+VERSION = "0.12.12"
 
 
 def test_release_version_is_the_only_source():

@@ -29,7 +29,7 @@ class ControlFlow {
     }
 
     public void logIfNegative(int x) {
-        if (x < 0) {
+        if (x >= 0) {
             return;
         }
         System.out.println(x);

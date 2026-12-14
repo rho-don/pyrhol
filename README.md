@@ -8,25 +8,28 @@ Transpiler for subsets of Java, Python, Rust, Typescript, AS (WIP !, merge reque
 PYrhoL is the pyrolytic variant of Python, abbreviated as PYQ with a ligature
 of ΠΡ as logo.
 
-PYQ is a typed subset of Python — with `*.py` files as sources,
-usable in a 'normal' Python workspace, but with the intention of being
-transpiled into other languages — and the optional source file
-naming of `*.pyq` or `*.πρ`, in order to be explicit.
-
 Based on py2many, decaf2many, and ANTLR (see below), it is accompanied by JAQ,
 a corresponding subset of Java (JDK 6/8), which is to be transpiled into PYQ.
 
 WIP ...
 
 Copyright (c) 2026  Roland Horsch < gx work
-s .at. ma il.de > for the presented form
+s .at. ma il.de > for the presented form.
 
-See the (top-level) LICENSE file (= MIT) and (!) the details in the final section.
+See the (top-level) LICENSE file (= MIT) and (!) the details in the final section
+of this file.
 
 Please inform the author in case of potential (and certainly unintended)
 conflicts.
 
+Regarding AI assistance: see final section of this file.
+
 ## JAQ/ PYQ
+
+PYQ is a typed subset of Python — with `*.py` files as sources,
+usable in a 'normal' Python workspace, but with the intention of being
+transpiled into other languages — and the optional source file
+naming of `*.pyq` or `*.πρ`, in order to be explicit.
 
 The langspec of PYQ ([`specs/pyq.md`](specs/pyq.md)) is the contract between
 the two sides of the pipeline:
@@ -47,7 +50,7 @@ specs for the full supported subset.
 ## Layout
 
 ```text
-specs/                     normative PYQ + JAQ specs
+specs/                     normative PYQ + JAQ specs; notes, TODO, and checklist
 conformance/golden/        exact-input/output goldens grouped by pipeline stage
 conformance/extra/         fixtures for extension- and package-mode transpilation
 examples/                  sample-derived Java programs
@@ -109,19 +112,19 @@ The console scripts (`jaq2pyq`, `jaq2as`, `jaq2jree`, `pyq2x`, `java2x`,
 - ANTLR Python grammars — https: // github.com/ antlr/grammars-v4/tree/master/python
 - ANTLR Rust grammar — https: // github.com/ antlr/grammars-v4/tree/master/rust
 
-## Regarding the license
+## Regarding the license and AI assistance
 
 This repository is based on the ones mentioned above, plus the dependencies defined
 for uv, plus other code pieces from the author's other repositories.
 
 The changes in the implementations are done mostly by AI agents (OpenCode and
-Freebuff), according to the specs, design texts, additional code samples, and
-guidance provided by Roland Horsch, and reviewed by Roland Horsch. See
-[`AI_DISCLOSURE.md`](AI_DISCLOSURE.md).
+Freebuff, using their default models (Big Pickle, Deepseek)), according to the specs,
+design texts, additional code samples, and guidance provided by Roland Horsch,
+and reviewed by Roland Horsch. See [`AI_DISCLOSURE.md`](AI_DISCLOSURE.md).
 
 To the best of my knowledge, the code provided should be compatible with the MIT
 license of the top-level LICENSE file (cf. license files and copyright notices
-in the included subdirectories, and THIRD_PARTY_NOTICES.md, which reproduces the
+in the included subdirectories, and LICENSE-THIRD_PARTY.md, which reproduces the
 full license texts):
 
 - py2many (https: // github.com/ adsharma/py2many):
